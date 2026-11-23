@@ -1,14 +1,15 @@
 import logging
 import re
 import httpx
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db.session import get_db
 from app.db.models import Item
-from app.services.enrichment import detect_content_type, enrich_url
-from app.services.rag import generate_auto_tags, embed_snippet, query_snippets
+from app.routers.ingest import background_enrich_item
+from app.services.enrichment import detect_content_type
+from app.services.rag import query_snippets
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -32,6 +33,7 @@ async def reply_to_odyssey(to: str, text: str) -> None:
 @router.post("/webhook")
 async def odyssey_webhook(
     payload: dict,
+    background_tasks: BackgroundTasks,
     x_gateway_secret: str | None = Header(default=None),
     db: Session = Depends(get_db),
 ):
@@ -51,12 +53,12 @@ async def odyssey_webhook(
     # Detect prefix
     lower_raw = raw.lower()
     if lower_raw.startswith("/keep ") or lower_raw == "/keep":
-        return await handle_keep(raw, from_number, user_id, db)
+        return await handle_keep(raw, from_number, user_id, db, background_tasks)
     if lower_raw.startswith("/ai ") or lower_raw == "/ai":
         return await handle_ai(raw, from_number, user_id, db)
         
     if intent in ("/keep", "keep", "continuation"):
-        return await handle_keep(raw, from_number, user_id, db)
+        return await handle_keep(raw, from_number, user_id, db, background_tasks)
     if intent in ("/ai", "ai", "query"):
         return await handle_ai(raw, from_number, user_id, db)
 
@@ -128,7 +130,13 @@ async def handle_ai(raw: str, from_number: str | None, user_id: str, db: Session
     return {"status": "answered"}
 
 
-async def handle_keep(raw: str, from_number: str | None, user_id: str, db: Session) -> dict:
+async def handle_keep(
+    raw: str,
+    from_number: str | None,
+    user_id: str,
+    db: Session,
+    background_tasks: BackgroundTasks,
+) -> dict:
     body = raw
     if body.lower().startswith("/keep"):
         body = body[5:].lstrip()
@@ -143,11 +151,6 @@ async def handle_keep(raw: str, from_number: str | None, user_id: str, db: Sessi
     kind = "link" if content_type in ("link", "youtube", "instagram", "twitter") else "note"
     context = "link" if kind == "link" else "text"
     
-    enriched_text, enrichment_status = await enrich_url(content_type, extracted_url)
-    
-    tags = generate_auto_tags(body, enriched_text)
-    embedding = embed_snippet(body, tags, enriched_text)
-    
     item = Item(
         user_id=user_id,
         kind=kind,
@@ -157,17 +160,25 @@ async def handle_keep(raw: str, from_number: str | None, user_id: str, db: Sessi
         meta={},
         url=extracted_url,
         content_type=content_type,
-        auto_tags=tags,
-        enriched_text=enriched_text,
-        enrichment_status=enrichment_status,
-        embedding=embedding
+        auto_tags=[],
+        enriched_text=None,
+        enrichment_status="skipped",
+        embedding=None,
     )
     db.add(item)
     db.commit()
     db.refresh(item)
 
+    background_tasks.add_task(
+        background_enrich_item,
+        item.id,
+        body,
+        content_type,
+        extracted_url,
+    )
+
     if from_number:
-        msg = f"Saved 👍"
+        msg = "Saved 👍"
         await reply_to_odyssey(from_number, msg)
         
     return {"status": "saved", "id": item.id, "kind": item.kind}

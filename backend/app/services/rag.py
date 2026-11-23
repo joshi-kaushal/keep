@@ -15,9 +15,11 @@ EMBED_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-embe
 # Initialize LangChain chat model only (embeddings use httpx directly)
 try:
     chat_model = ChatGoogleGenerativeAI(
-        model="gemini-3.6-flash",
+        model="gemini-1.5-flash",
         temperature=0.2,
-        google_api_key=settings.gemini_api_key
+        google_api_key=settings.gemini_api_key,
+        max_retries=0,
+        timeout=10.0,
     )
 except Exception as e:
     logger.error(f"Failed to initialize Gemini chat model: {e}")
@@ -109,17 +111,17 @@ def embed_snippet(raw_text: str, tags: list[str], enriched_text: str | None = No
     return _embed(full_text, task_type="RETRIEVAL_DOCUMENT")
 
 
-def query_snippets(user_id: str, query: str, db: Session) -> str:
+def query_snippets_with_sources(user_id: str, query: str, db: Session) -> tuple[str, list[dict]]:
     """
     Embeds query, performs pgvector cosine search (>= 0.75) with pg_trgm fallback.
-    Synthesizes a conversational WhatsApp buddy response.
+    Synthesizes a conversational response and returns the answer and retrieved source items.
     """
     if not chat_model:
-        return "I'm sorry, my AI features are currently unavailable."
+        return "I'm sorry, my AI features are currently unavailable.", []
 
     query_emb = _embed(query, task_type="RETRIEVAL_QUERY")
     if all(v == 0.0 for v in query_emb):
-        return "I'm having trouble understanding that right now."
+        return "I'm having trouble understanding that right now.", []
 
     # 1. Vector similarity search (cosine, threshold 0.75)
     sql = text("""
@@ -147,10 +149,11 @@ def query_snippets(user_id: str, query: str, db: Session) -> str:
         results = db.execute(trgm_sql, {"user_id": user_id, "query": query}).mappings().all()
 
     if not results:
-        return "I couldn't find anything matching that in your notes."
+        return "I couldn't find anything matching that in your notes.", []
 
     # 3. Conversational synthesis
     context_blocks = []
+    sources = []
     for r in results:
         block = f"Note: {r['content']}"
         if r["url"]:
@@ -158,6 +161,13 @@ def query_snippets(user_id: str, query: str, db: Session) -> str:
         if r["auto_tags"]:
             block += f"\nTags: {', '.join(r['auto_tags'])}"
         context_blocks.append(block)
+        sources.append({
+            "id": r["id"],
+            "content": r["content"],
+            "url": r["url"],
+            "content_type": r["content_type"],
+            "auto_tags": r["auto_tags"] or [],
+        })
 
     retrieved_context = "\n\n".join(context_blocks)
 
@@ -173,7 +183,15 @@ Saved Notes Context:
 
     try:
         response = chat_model.invoke(prompt)
-        return _normalize_content(response.content)
+        return _normalize_content(response.content), sources
     except Exception as e:
         logger.error(f"Failed to synthesize response: {e}")
-        return "I found some notes, but had trouble formatting the response."
+        return "I found some notes, but had trouble formatting the response.", sources
+
+
+def query_snippets(user_id: str, query: str, db: Session) -> str:
+    """
+    Backwards-compatible wrapper returning only the synthesized text answer.
+    """
+    ans, _ = query_snippets_with_sources(user_id, query, db)
+    return ans
