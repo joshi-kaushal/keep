@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Keep - Save Link</title>
+    <link rel="stylesheet" href="./popup.css" />
+  </head>
+  <body>
+    <div class="app-container">
+      <!-- App Header -->
+      <header class="app-header">
+        <div class="brand">
+          <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" fill="currentColor"/>
+          </svg>
+          <span class="brand-name">Keep</span>
+        </div>
+        <span class="header-shortcut" title="Default shortcut">
+          <kbd>Alt</kbd> + <kbd>S</kbd>
+        </span>
+      </header>
+
+      <!-- Main Save View -->
+      <main id="save-view" class="view">
+        <!-- Tab Information Card -->
+        <div class="card tab-preview">
+          <img id="tab-favicon" class="favicon" src="" alt="favicon" />
+          <div class="tab-details">
+            <div id="tab-title" class="tab-title" title="">Loading tab title...</div>
+            <div id="tab-url" class="tab-url" title="">...</div>
+          </div>
+        </div>
+
+        <!-- Optional Selected Quote Banner -->
+        <div id="quote-preview" class="quote-preview hidden">
+          <div class="quote-header">
+            <span class="quote-badge">Selected Quote</span>
+            <button id="remove-quote-btn" class="text-btn" title="Remove quote">Remove</button>
+          </div>
+          <blockquote id="quote-text" class="quote-text"></blockquote>
+        </div>
+
+        <!-- Save Form -->
+        <form id="save-form" class="save-form">
+          <div class="form-group">
+            <div class="label-row">
+              <label for="description-input">Description <span class="required">*</span></label>
+              <span id="char-counter" class="hint">Required</span>
+            </div>
+            <textarea
+              id="description-input"
+              rows="3"
+              placeholder="Why are you saving this? Add personal notes or takeaways..."
+              required
+              autofocus
+            ></textarea>
+            <div id="form-error" class="error-msg hidden"></div>
+          </div>
+
+          <!-- Alert banner (e.g. error from API) -->
+          <div id="api-error" class="alert alert-error hidden">
+            <span id="api-error-text"></span>
+          </div>
+
+          <div class="form-actions">
+            <span class="shortcut-hint">
+              <kbd id="shortcut-key">Ctrl</kbd> + <kbd>Enter</kbd> to save
+            </span>
+            <button type="submit" id="save-btn" class="btn btn-primary">
+              <span id="save-btn-text">Save Link</span>
+            </button>
+          </div>
+        </form>
+
+        <!-- Overlay: Saving / Loading -->
+        <div id="loading-overlay" class="overlay hidden">
+          <div class="spinner"></div>
+          <p class="overlay-msg">Saving to Keep...</p>
+        </div>
+
+        <!-- Overlay: Success -->
+        <div id="success-overlay" class="overlay hidden">
+          <div class="checkmark-circle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+          </div>
+          <p class="overlay-title">Saved to Keep!</p>
+          <p class="overlay-subtitle">Enrichment running in background</p>
+        </div>
+      </main>
+    </div>
+
+    <script type="module" src="./popup.ts"></script>
+  </body>
+</html>

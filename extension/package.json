@@ -1,0 +1,18 @@
+{
+  "name": "keep-extension",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Browser extension for Keep - Save links with required descriptions and AI enrichment",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "@crxjs/vite-plugin": "^2.0.0-beta.28",
+    "@types/chrome": "^0.0.280",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11"
+  }
+}
