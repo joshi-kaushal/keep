@@ -9,7 +9,7 @@ FastAPI microservice powering the **Keep** personal memory and link capture syst
 - **Database:** PostgreSQL 16 + pgvector (`pgvector/pgvector:pg16` image)
 - **ORM / Migrations:** SQLAlchemy 2.0 + psycopg2
 - **AI / Embeddings:**
-  - Google Gemini (`gemini-1.5-flash`) for auto-tagging and conversational answer synthesis
+  - Google Gemini (`GEMINI_MODEL`, default: `gemini-2.5-flash`) for auto-tagging and conversational answer synthesis
   - Google Gemini Embeddings API (`gemini-embedding-001`) with direct HTTP calls forced to **768 dimensions** (to comply with pgvector's HNSW 2000-dimension limit)
 - **Scraping & Enrichment:** `httpx`, `BeautifulSoup4`, YouTube oEmbed
 
@@ -102,6 +102,7 @@ ODYSSEY_API_KEY=your_odyssey_api_key_here
 
 # Google Gemini API
 GEMINI_API_KEY=your_gemini_api_key_here
+GEMINI_MODEL=gemini-2.5-flash
 
 # Tenant Isolation
 DEFAULT_USER_ID=bottlerekt

@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     extension_token: str = os.getenv("EXTENSION_TOKEN", "")
     esp32_token: str = os.getenv("ESP32_TOKEN", "")
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
+    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
     default_user_id: str = os.getenv("DEFAULT_USER_ID", "bottlerekt")
     port: int = int(os.getenv("PORT", "3005"))
 

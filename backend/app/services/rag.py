@@ -15,7 +15,7 @@ EMBED_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-embe
 # Initialize LangChain chat model only (embeddings use httpx directly)
 try:
     chat_model = ChatGoogleGenerativeAI(
-        model="gemini-1.5-flash",
+        model=settings.gemini_model,
         temperature=0.2,
         google_api_key=settings.gemini_api_key,
         max_retries=0,
@@ -61,7 +61,7 @@ def _normalize_content(response_content) -> str:
 
 def generate_auto_tags(raw_text: str, enriched_text: str | None = None) -> list[str]:
     """
-    Uses Gemini 3.6 Flash to generate 3-6 concrete search tags for the snippet.
+    Uses Gemini Flash to generate 3-6 concrete search tags for the snippet.
     Returns a list of tags.
     """
     if not chat_model:

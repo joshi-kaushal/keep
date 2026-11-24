@@ -61,7 +61,7 @@ keep/
 - **Backend:** Python 3.12, FastAPI, SQLAlchemy 2.0, psycopg2, Uvicorn
 - **Database:** PostgreSQL 16 + **pgvector** (`pgvector/pgvector:pg16` image)
 - **AI & RAG:**
-  - Google Gemini Flash (`gemini-1.5-flash`) for auto-tagging and conversational answer synthesis
+  - Google Gemini Flash (`GEMINI_MODEL`, default: `gemini-2.5-flash`) for auto-tagging and conversational answer synthesis
   - Google Gemini Embeddings API (`gemini-embedding-001`) with direct HTTP calls forced to **768 dimensions** (to comply with pgvector's HNSW 2000-dimension limit)
 - **Web App:** React 18, TypeScript, Vite, Tailwind CSS, Lucide icons, Nginx
 - **Browser Extension:** Manifest V3, TypeScript, Vite, `@crxjs/vite-plugin`
@@ -274,6 +274,7 @@ See `backend/.env.example` and `web/.env.example`:
 | `ESP32_TOKEN` | Backend | Authentication token for ESP32 hardware |
 | `ODYSSEY_URL` / `ODYSSEY_API_KEY` | Backend | Egress destination for sending WhatsApp replies |
 | `GEMINI_API_KEY` | Backend | Google Gemini API key for tags, embeddings, and chat |
+| `GEMINI_MODEL` | Backend | Google Gemini chat model (default `gemini-2.5-flash`) |
 | `DEFAULT_USER_ID` | Backend | Default tenant identifier when none is provided |
 | `VITE_API_URL` | Web / Extension | Backend API base URL (`http://localhost:3005`) |
 | `VITE_EXTENSION_TOKEN` | Web / Extension | Authentication token matching `EXTENSION_TOKEN` |
