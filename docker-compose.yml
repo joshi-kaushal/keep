@@ -28,9 +28,9 @@ services:
         condition: service_healthy
 
   api:
-    build: .
+    build: ./backend
     env_file:
-      - .env
+      - ./backend/.env
     environment:
       DATABASE_URL: postgresql+psycopg2://keep:keep@db:5432/keep
     ports:
@@ -42,9 +42,19 @@ services:
       - default
       - keep
 
+  web:
+    build: ./web
+    ports:
+      - "3000:80"
+    depends_on:
+      - api
+    networks:
+      - default
+      - keep
+
 volumes:
   keep_pgdata:
 
 networks:
   keep:
-    external: true
+    name: keep

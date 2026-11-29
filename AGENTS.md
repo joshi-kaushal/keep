@@ -1,18 +1,79 @@
 # keep — AGENTS.md
 
 ## Project Overview
-Notes/links/voice transcription service receiving data from Odyssey (WhatsApp), browser extension, bookmark export, and ESP32. Stores everything in PostgreSQL via SQLAlchemy.
+Personal memory & link capture service receiving data from Odyssey (WhatsApp), browser extension, bookmark export, and ESP32. Stores everything in PostgreSQL via SQLAlchemy with pgvector embeddings and hybrid RAG search.
+
+## Monorepo Layout
+```
+keep/
+├── backend/                  # FastAPI + SQLAlchemy + pgvector microservice
+│   ├── app/
+│   │   ├── main.py          # FastAPI entrypoint, lifespan, CORSMiddleware
+│   │   ├── config.py        # Settings (pydantic-settings)
+│   │   ├── schemas.py       # Pydantic models (ItemOut, IngestRequest, IngestResponse)
+│   │   ├── db/
+│   │   │   ├── models.py    # SQLAlchemy ORM (Item table with pgvector/trgm indexes)
+│   │   │   └── session.py   # engine + SessionLocal + get_db dependency
+│   │   ├── routers/
+│   │   │   ├── webhook.py   # /webhook — Odyssey integration (asynchronous background tasks)
+│   │   │   └── ingest.py    # /ingest/* — extension/bookmark/ESP32 ingestion (background tasks)
+│   │   └── services/
+│   │       ├── enrichment.py # Content-type detection & URL scraping
+│   │       └── rag.py       # Auto-tagging, 768-dim embeddings, hybrid RAG retrieval
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   ├── .env.example
+│   └── reset_db.py
+├── extension/                # Browser Extension (Manifest V3, Vite + TypeScript + @crxjs)
+│   ├── src/
+│   │   ├── popup/           # Extension popup UI (tab capture, required description, shortcut)
+│   │   ├── options/         # Settings page (API URL, token, user ID)
+│   │   ├── background/      # Service worker for reliable background network ingestion
+│   │   ├── lib/             # API client, Chrome storage, types
+│   │   └── manifest.json    # Manifest V3 configuration
+│   ├── package.json
+│   ├── tsconfig.json
+│   └── vite.config.ts
+├── web/                      # React 18 + Vite + TypeScript + Tailwind CSS Web Application
+│   ├── src/
+│   │   ├── components/      # UI components (Navbar, ItemsTable, Filters, Modals, Chat)
+│   │   ├── lib/             # API client, config (.env), types
+│   │   └── App.tsx          # Dual view layout (Knowledge Base & Assistant Chat)
+│   ├── Dockerfile           # Multi-stage container (build -> Nginx)
+│   ├── nginx.conf           # SPA fallback routing
+│   ├── package.json
+│   ├── tsconfig.json
+│   └── vite.config.ts
+├── docker-compose.yml        # Orchestrates db (pgvector), pgadmin, backend api, and web app
+└── README.md
+```
 
 ## Stack
-- Python 3.12 + FastAPI
-- PostgreSQL 16 (SQLAlchemy 2.0 + psycopg2)
-- pgAdmin 4 for DB inspection
+- Backend: Python 3.12 + FastAPI + Uvicorn
+- Database: PostgreSQL 16 (`pgvector/pgvector:pg16` image, SQLAlchemy 2.0 + psycopg2)
+- Web App: React 18, TypeScript, Vite, Tailwind CSS, Lucide icons, Nginx
+- Extension: Manifest V3, TypeScript, Vite, `@crxjs/vite-plugin`
+- Administration: pgAdmin 4 for DB inspection
 
 ## Run Commands
 ```bash
-cp .env.example .env    # edit with real tokens
+# 1. Backend, DB & Web Services (Full Stack)
+cp backend/.env.example backend/.env    # configure GEMINI_API_KEY and EXTENSION_TOKEN
+cp web/.env.example web/.env            # configure VITE_API_URL and VITE_EXTENSION_TOKEN
 docker compose up --build
+
+# 2. Web App (Local Dev Mode)
+cd web
+npm install
+npm run dev        # launches on http://localhost:5173
+
+# 3. Browser Extension
+cd extension
+npm install
+npm run build      # generates compiled extension in extension/dist/
+# Load unpacked into Chrome/Brave/Edge via chrome://extensions
 ```
+- Web App: http://localhost:3000 (Docker) or http://localhost:5173 (Vite dev)
 - API: http://localhost:3005
 - pgAdmin: http://localhost:5050 (admin@local / admin)
 - Postgres: localhost:5432 (user: `keep`, pass: `keep`, db: `keep`)
@@ -22,54 +83,31 @@ docker compose up --build
 |--------|------|-------------|---------|
 | GET | `/health` | none | health check |
 | POST | `/webhook` | `x-gateway-secret` | Odyssey webhook (`/keep`, `/help`, `/list`, voice) |
-| POST | `/ingest/extension` | `x-extension-token` | browser extension |
+| POST | `/ingest/extension` | `x-extension-token` | browser extension link/note capture |
 | POST | `/ingest/bookmark` | `x-extension-token` | bookmark export |
 | POST | `/ingest/esp32` | `x-esp32-token` | ESP32 device |
-
-## Architecture
-```
-app/
-├── main.py          # FastAPI entrypoint, lifespan creates tables
-├── config.py        # Settings (env-driven, pydantic-settings)
-├── schemas.py       # Pydantic models (ItemOut, IngestRequest, IngestResponse)
-├── db/
-│   ├── models.py    # SQLAlchemy ORM (Item table with constraints/indexes)
-│   └── session.py   # engine + SessionLocal + get_db dependency
-└── routers/
-    ├── webhook.py   # /webhook — Odyssey integration, replies via Odyssey egress
-    └── ingest.py    # /ingest/* — extension/bookmark/ESP32 ingestion
-```
+| GET | `/items` | `x-extension-token` | Search, filter, paginate stored items |
+| GET | `/items/{id}` | `x-extension-token` | Retrieve single item details |
+| PATCH | `/items/{id}` | `x-extension-token` | Update item content, url, kind, tags (re-embeds) |
+| DELETE | `/items/{id}` | `x-extension-token` | Delete item from database |
+| POST | `/chat` | `x-extension-token` | Smart assistant chat (/keep, /list, /ai RAG queries) |
 
 ## Database Model (Item)
 - `kind`: 'note' | 'link' | 'transcript' (check constraint)
 - `context`: 'text' | 'audio' | 'link' (check constraint)
 - `source`: 'whatsapp' | 'extension' | 'esp32' | 'bookmark' (check constraint)
-- `content`: useful text (English translation for voice)
+- `content`: useful text (user note + quote + URL)
+- `url`: target link URL
+- `content_type`: 'note' | 'youtube' | 'instagram' | 'twitter' | 'link'
+- `auto_tags`: array of tags generated via Gemini
+- `enriched_text`: scraped webpage context / YouTube oEmbed metadata
+- `enrichment_status`: 'done' | 'skipped' | 'failed'
+- `embedding`: 768-dimensional pgvector cosine embedding
 - `original`: raw Marathi transcript (voice only)
 - `meta`: JSONB, default `{}`
-- Indexes on `created_at`, `kind`, `source`
 
 ## Auth Notes
 - Webhook: `x-gateway-secret` must match `NOTES_WEBHOOK_SECRET`
 - Extension/Bookmark: `x-extension-token` must match `EXTENSION_TOKEN`
 - ESP32: `x-esp32-token` must match `ESP32_TOKEN`
-- Tokens configured in `.env` (see `.env.example`)
-
-## Odyssey Integration
-- Webhook receives `intent` (`/keep`, `/help`, `/list`, `continuation`) and `raw_text`
-- `/list [n]` returns last n items (default 10, max 50)
-- Replies sent back via Odyssey egress API (`ODYSSEY_URL/send` with `ODYSSEY_API_KEY`)
-- Voice transcription not yet implemented (returns placeholder)
-
-## Environment Variables
-See `.env.example`. Critical: `DATABASE_URL` must match docker-compose postgres service.
-
-## Docker Network
-- `keep` network is **external** — create once: `docker network create keep`
-- Services communicate via service names (`db`, `api`, `pgadmin`)
-
-## No Test/Lint/Typecheck Setup
-This repo has no pytest, ruff, mypy, or pre-commit configured. Add if needed.
-
-## External Design Spec
-Full design: `../llm/new-service-plan.md`
+- Multi-tenancy: Optional `x-user-id` header isolates records per user (defaults to `bottlerekt`).
