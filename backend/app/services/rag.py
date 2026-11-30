@@ -18,8 +18,8 @@ try:
         model=settings.gemini_model,
         temperature=0.2,
         google_api_key=settings.gemini_api_key,
-        max_retries=0,
-        timeout=10.0,
+        max_retries=2,
+        timeout=30.0,
     )
 except Exception as e:
     logger.error(f"Failed to initialize Gemini chat model: {e}")
@@ -67,15 +67,18 @@ def generate_auto_tags(raw_text: str, enriched_text: str | None = None) -> list[
     if not chat_model:
         return []
 
+    truncated_raw = raw_text[:1500].strip() if raw_text else ""
+    truncated_context = enriched_text[:1500].strip() if enriched_text else "none"
+
     prompt = f"""Given this saved note/link, generate 3-6 short, concrete tags that describe what it is and why
 someone would search for it later. Favor concrete nouns and use-cases over abstract categories.
-Return ONLY a JSON array of strings, nothing else.
+Return ONLY a valid JSON array of strings, nothing else. Be concise and direct.
 
 Examples of good tag style: "palak paneer dish", "cafe in bandra", "restaurant in parel",
 "yoga after busy day", "glute exercise", "running gym", "sarvesh recommendation"
 
-Content: {raw_text}
-Additional context: {enriched_text or "none"}"""
+Content: {truncated_raw}
+Additional context: {truncated_context}"""
 
     try:
         response = chat_model.invoke(prompt)
